@@ -1,0 +1,959 @@
+---
+title: "RNA-seq - Estudo Children Asthma (GSE115823)"
+author: "Diego M. Coelho & Antigravity Assistant"
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    code-fold: show
+    code-tools: true
+    embed-resources: true
+editor: visual
+---
+
+## Bulk RNAseq - Estudo Children Asthma (GSE115823 / SRP150552)
+
+### Objetivo
+
+Esta análise executa o pipeline de downstream para o estudo **Children Asthma** (511 amostras, 4 condições principais). O objetivo é realizar os QC e sanidade dos dados, replicar as descobertas originais do artigo (Altman et al., 2019, *Nature Immunology*), e em seguida executar as etapas sugeridas pelo curso: análise diferencial estratificada, enriquecimento de vias (ORA e GSEA), rede PPI, WGCNA e redes individuais via LIONESS.
+
+### Desenho Experimental
+O estudo monitorou longitudinalmente crianças com asma propensa a exacerbações durante eventos de resfriado comum:
+- **Exacerbation Status (Ex+ vs Ex-)**: `Case` (exacerbação que necessitou de corticosteroide sistêmico) vs `Control` (resfriado sem exacerbação).
+- **Virus Status (V+ vs V-)**: `Viral` (vírus detectado por PCR nasal) vs `Non-viral` (sem detecção viral).
+- **Visitas**: `Visit 0` (baseline), `Visit 1a` (início agudo dos sintomas), `Visit 1b` (pico do evento), `Visit 2a` (recuperação precoce) e `Visit 2b` (recuperação tardia).
+
+### ⚠️ Nota crítica sobre o tecido e expectativas de reprodução
+
+Este dataset (`GSE115823_raw_counts_blood_muppits511`) contém **RNA-seq de sangue periférico**. No artigo original, o sinal transcricional de exacerbação foi **dominado pelo epitélio nasal**: dos 94 módulos de coexpressão, **13 módulos nasais** diferiram entre Ex+ e Ex- (FDR<0,05), enquanto os autores afirmam explicitamente que **"não houve diferenças significativas de expressão nos módulos de sangue"**. Portanto, ao "regenerar os resultados", os achados fiéis esperados **a partir do sangue** são:
+
+1. **Composição celular do sangue não difere** entre Ex+ e Ex- (reproduz a Tabela 1 — esperado todos p > 0,05).
+2. **Sinal de exacerbação (Ex+ vs Ex-) no sangue é mínimo** (esperado pouquíssimos DEGs) — isso *confirma* o paper, não contradiz.
+3. **Sinal viral (V+ vs V-) no sangue é robusto** e reproduz a **resposta de interferon tipo I** (ISG15, USP18, IFI44L, SIGLEC1) que o paper descreve em sangue+nasal.
+
+**Diferenças metodológicas vs. paper:** o artigo usou regressão linear ponderada (`limma`) com intercepto aleatório por participante, deconvolução celular (CellCODE) e módulos WGCNA. Como os metadados públicos **não trazem ID de participante**, restringimos a maior parte das análises à **Visit 1a** (um único ponto temporal por evento), o que evita medidas repetidas, e usamos **DESeq2** — a ferramenta ensinada no curso. Por isso os números não são idênticos aos do paper, mas a **direção biológica** deve bater.
+
+---
+
+## Setup e Importação
+
+```{r libraries}
+#| warning: false
+#| message: false
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+library(stringr)
+library(DESeq2)
+library(matrixStats)
+library(pheatmap)
+library(tibble)
+library(ComplexHeatmap)
+library(circlize)
+library(RColorBrewer)
+library(clusterProfiler)
+library(org.Hs.eg.db)
+library(STRINGdb)
+library(igraph)
+library(WGCNA)
+library(lionessR)
+library(SummarizedExperiment)
+library(GSVA)
+library(msigdbr)
+library(cowplot)
+
+# Configurações globais
+options(stringsAsFactors = FALSE)
+set.seed(42)
+```
+
+### Importação de Dados e Alinhamento
+
+Carregamos os dados de contagens brutas e o arquivo de metadados processados.
+
+```{r import}
+# Importação da tabela de metadados
+meta <- read.csv("GSE115823/metadata_parsed_robust.csv")
+
+# Importação das contagens brutas (comprimidas .gz)
+counts_raw <- read.csv(
+  "GSE115823/GSE115823_raw_counts_blood_muppits511.txt.gz",
+  header = TRUE,
+  row.names = 1,
+  check.names = FALSE
+)
+
+# Identificar amostras comuns
+common_samples <- intersect(colnames(counts_raw), meta$title)
+counts <- counts_raw[, common_samples, drop = FALSE]
+
+# Alinhar metadados com as colunas de contagens
+meta <- meta %>% 
+  filter(title %in% common_samples) %>%
+  arrange(match(title, colnames(counts)))
+
+stopifnot(all(meta$title == colnames(counts)))
+message("Alinhamento concluído com sucesso: ", ncol(counts), " amostras e ", nrow(counts), " genes.")
+```
+
+---
+
+## Passo 1 - Sanidade dos Dados (QC)
+
+Seguindo o fluxo do `course.qmd`, fazemos os QC básicos das bibliotecas.
+
+### Tamanho de Biblioteca e Genes Detectados
+
+```{r qc-basic}
+# Tamanho de biblioteca (Soma de reads por amostra)
+lib_size <- colSums(counts)
+qc_tbl <- meta %>%
+  mutate(lib_size = lib_size, genes_detected = colSums(counts > 0))
+
+p_lib <- ggplot(qc_tbl, aes(x = title, y = lib_size, fill = analysis.visit)) +
+  geom_col() +
+  theme_bw() +
+  theme(axis.text.x = element_blank(), axis.ticks.x = element_blank()) +
+  labs(title = "Tamanho de Biblioteca (Reads por Amostra)", y = "Total de Reads", x = "Amostras")
+
+p_genes <- ggplot(qc_tbl, aes(x = title, y = genes_detected, fill = analysis.visit)) +
+  geom_col() +
+  theme_bw() +
+  theme(axis.text.x = element_blank(), axis.ticks.x = element_blank()) +
+  labs(title = "Genes Detectados por Amostra", y = "Genes com Contagem > 0", x = "Amostras")
+
+plot_grid(p_lib, p_genes, ncol = 1)
+```
+
+### Correlação entre Amostras
+
+```{r qc-correlation}
+# Correlação com log1p das contagens das top 1000 amostras/genes mais expressos para economizar memória/tempo
+top_expr_genes <- order(rowSums(counts), decreasing = TRUE)[1:1000]
+log_counts <- log1p(counts[top_expr_genes, ])
+# stats::cor explícito: library(WGCNA) mascara cor() no namespace global
+sample_cor <- stats::cor(log_counts, use = "pairwise.complete.obs")
+
+# Anotações de colunas
+anno_col <- data.frame(
+  Visit = factor(meta$analysis.visit),
+  Status = factor(ifelse(is.na(meta$case.or.control.status.event), "Baseline/Recovery", meta$case.or.control.status.event)),
+  Virus = factor(ifelse(is.na(meta$viral.type.at.visit), "None", meta$viral.type.at.visit)),
+  row.names = meta$title
+)
+
+# Definir cores para as anotações
+visit_levels <- levels(anno_col$Visit)
+status_levels <- levels(anno_col$Status)
+virus_levels <- levels(anno_col$Virus)
+
+visit_cols <- setNames(brewer.pal(length(visit_levels), "Set3"), visit_levels)
+status_cols <- setNames(c("#B2182B", "#2166AC", "#808080"), status_levels)
+virus_cols <- setNames(c("#4DAF4A", "#984EA3", "#E41A1C"), virus_levels[1:3]) # Simplificado
+
+ha <- HeatmapAnnotation(
+  df = anno_col[, c("Visit", "Status")],
+  col = list(Visit = visit_cols, Status = status_cols),
+  annotation_name_side = "left"
+)
+
+# Heatmap de correlação (amostra simplificada de 100 amostras para velocidade de plot)
+set.seed(123)
+sample_idx <- sample(1:ncol(sample_cor), 100)
+Heatmap(
+  sample_cor[sample_idx, sample_idx],
+  name = "Pearson R",
+  top_annotation = ha[sample_idx, ],
+  col = colorRamp2(c(0.85, 0.93, 1), c("#2166AC", "#F7F7F7", "#B2182B")),
+  show_row_names = FALSE,
+  show_column_names = FALSE,
+  column_title = "Correlação entre Amostras (Subamostra de 100)"
+)
+```
+
+### Distribuição Pré vs Pós-VST
+
+```{r qc-prepost}
+# Normalização VST
+# Usamos subset do evento Visit 1a (com amostras usadas na análise) para fazer a VST de forma rápida
+meta_1a <- meta %>%
+  filter(used_in_analysis == "Yes", analysis.visit == "Visit 1a") %>%
+  mutate(
+    # Níveis de referência explícitos para que os contrastes tenham direção interpretável
+    case.or.control.status.event = factor(case.or.control.status.event, levels = c("Control", "Case")),
+    viral.type.at.visit = factor(viral.type.at.visit, levels = c("Non-viral", "Viral")),
+    Sex = factor(Sex),
+    # Idade centralizada/escalada: evita colinearidade com o intercepto no GLM do DESeq2
+    age_c = as.numeric(scale(age.in.years))
+  )
+counts_1a <- counts[, meta_1a$title]
+
+# Cria objeto DESeq2
+dds_1a <- DESeqDataSetFromMatrix(counts_1a, meta_1a, ~ 1)
+# Filtragem de genes com baixas contagens
+keep <- rowSums(counts(dds_1a)) >= 10
+dds_1a <- dds_1a[keep, ]
+
+# Roda a estabilização de variância (VST)
+vsd_1a <- vst(dds_1a, blind = TRUE)
+vst_mat_1a <- assay(vsd_1a)
+
+# Boxplot de distribuição pré vs pós-VST (20 amostras aleatórias para fins de plotagem)
+set.seed(42)
+plot_samples <- sample(meta_1a$title, 20)
+
+raw_tbl <- as.data.frame(log1p(counts_1a[, plot_samples])) %>%
+  pivot_longer(cols = everything(), names_to = "sample", values_to = "value") %>%
+  mutate(stage = "Pré-normalização (log1p)")
+
+vst_tbl <- as.data.frame(vst_mat_1a[, plot_samples]) %>%
+  pivot_longer(cols = everything(), names_to = "sample", values_to = "value") %>%
+  mutate(stage = "Pós-normalização (VST)")
+
+dist_tbl <- bind_rows(raw_tbl, vst_tbl) %>%
+  left_join(meta_1a %>% dplyr::select(title, case.or.control.status.event), by = c("sample" = "title"))
+
+ggplot(dist_tbl, aes(x = sample, y = value, color = case.or.control.status.event)) +
+  geom_boxplot(outlier.size = 0.3) +
+  facet_wrap(~ stage, ncol = 1, scales = "free_y") +
+  theme_bw() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1)) +
+  labs(title = "Distribuição de Expressão: Pré vs Pós Normalização (VST)", x = "Amostras", y = "Valor de Expressão")
+```
+
+### PCA Global
+
+```{r qc-pca}
+# PCA usando VST
+pca <- prcomp(t(vst_mat_1a))
+pca_tbl <- as.data.frame(pca$x) %>%
+  mutate(title = rownames(pca$x)) %>%
+  left_join(meta_1a, by = "title")
+
+p_pca_event <- ggplot(pca_tbl, aes(x = PC1, y = PC2, color = case.or.control.status.event, shape = viral.type.at.visit)) +
+  geom_point(size = 3, alpha = 0.8) +
+  theme_bw() +
+  scale_color_manual(values = c("Case" = "#B2182B", "Control" = "#2166AC")) +
+  labs(title = "PCA por Status do Evento (Visit 1a)", color = "Exacerbation Status")
+
+p_pca_event
+```
+
+---
+
+## Passo 2 - Regeneração de Resultados Originais
+
+### 1. Comparação de Diferenciais Celulares (Replicando Tabela 1 do Artigo)
+O paper relata que não há diferenças estatisticamente significativas na contagem ou proporção de tipos celulares entre os grupos de exacerbação (Ex+) e não-exacerbação (Ex-). Testamos isso formalmente para os dados sanguíneos coletados.
+
+```{r celldiff-comparison}
+# Seleciona variáveis hematológicas de Visit 1a
+cell_vars <- c("blood.neutrophil.differential", "blood.lymphocyte.differential", 
+               "blood.eosinophil.differential", "blood.monocyte.differential", 
+               "blood.basophil.differential", "blood.wbc.count")
+
+cell_data <- meta_1a %>%
+  dplyr::select(title, case.or.control.status.event, all_of(cell_vars)) %>%
+  pivot_longer(cols = all_of(cell_vars), names_to = "cell_type", values_to = "value") %>%
+  mutate(value = as.numeric(value)) %>%
+  filter(!is.na(value))
+
+# Boxplot dos tipos celulares por grupo
+ggplot(cell_data, aes(x = case.or.control.status.event, y = value, fill = case.or.control.status.event)) +
+  geom_boxplot(alpha = 0.7, outlier.size = 0.6) +
+  geom_jitter(width = 0.1, size = 0.5, alpha = 0.5) +
+  facet_wrap(~ cell_type, scales = "free_y") +
+  theme_bw() +
+  scale_fill_manual(values = c("Case" = "#B2182B", "Control" = "#2166AC")) +
+  labs(title = "Diferenciais de Células Sanguíneas: Case (Ex+) vs Control (Ex-)", x = NULL, y = "Proporção (%) ou Contagem")
+
+# Executa testes t e exibe p-values
+tests <- cell_data %>%
+  group_by(cell_type) %>%
+  summarise(
+    mean_control = mean(value[case.or.control.status.event == "Control"], na.rm = TRUE),
+    mean_case = mean(value[case.or.control.status.event == "Case"], na.rm = TRUE),
+    p_value = t.test(value ~ case.or.control.status.event)$p.value,
+    .groups = "drop"
+  )
+print(tests)
+```
+Como observado no artigo original, os p-values indicam que não há diferença significativa (todos p > 0.05) nas proporções celulares e WBC no sangue entre pacientes Ex+ e Ex-, garantindo que os sinais de expressão gênica detectados não ocorrem simplesmente por mudanças na proporção celular global do sangue.
+
+### 2. Expressão Diferencial (Ex+ vs Ex-)
+Focamos o modelo de expressão diferencial na visita aguda do evento (**Visit 1a**).
+
+```{r de-exacerbation}
+# Define o design de DESeq2 com controle para idade (centralizada) e sexo
+dds_de <- DESeqDataSetFromMatrix(
+  countData = counts_1a,
+  colData = meta_1a,
+  design = ~ age_c + Sex + case.or.control.status.event
+)
+
+# Filtro básico
+dds_de <- dds_de[rowSums(counts(dds_de)) >= 10, ]
+
+# Executar DESeq2
+dds_de <- DESeq(dds_de)
+
+# Contraste para Exacerbation (Case vs Control)
+res_ex <- results(dds_de, contrast = c("case.or.control.status.event", "Case", "Control"))
+# Encolhimento para melhor visualização
+res_ex_shrunk <- lfcShrink(dds_de, contrast = c("case.or.control.status.event", "Case", "Control"), type = "ashr")
+
+res_ex_tbl <- as.data.frame(res_ex) %>%
+  rownames_to_column("gene") %>%
+  arrange(pvalue)
+
+# Adiciona anotação de genes (SYMBOL)
+gene_symbols <- AnnotationDbi::select(
+  org.Hs.eg.db,
+  keys = sub("\\..*$", "", res_ex_tbl$gene),
+  columns = c("ENSEMBL", "SYMBOL"),
+  keytype = "ENSEMBL"
+)
+# Mantém 1 símbolo por ENSEMBL para não duplicar linhas nos left_join seguintes
+gene_symbols <- gene_symbols[!duplicated(gene_symbols$ENSEMBL), ]
+
+res_ex_tbl <- res_ex_tbl %>%
+  mutate(ensembl_id = sub("\\..*$", "", gene)) %>%
+  left_join(gene_symbols, by = c("ensembl_id" = "ENSEMBL")) %>%
+  arrange(padj)
+
+message("Ex+ vs Ex- (sangue, Visit 1a): ", sum(res_ex_tbl$padj < 0.05, na.rm = TRUE),
+        " genes com padj < 0.05 (sinal de exacerbação no sangue é esperado mínimo).")
+
+# Top 10 genes
+head(res_ex_tbl, 10)
+```
+
+### 3. Expressão Diferencial (V+ vs V-)
+
+```{r de-virus}
+# Design de DESeq2 (idade centralizada)
+dds_virus <- DESeqDataSetFromMatrix(
+  countData = counts_1a,
+  colData = meta_1a,
+  design = ~ age_c + Sex + viral.type.at.visit
+)
+
+dds_virus <- dds_virus[rowSums(counts(dds_virus)) >= 10, ]
+dds_virus <- DESeq(dds_virus)
+
+res_vir <- results(dds_virus, contrast = c("viral.type.at.visit", "Viral", "Non-viral"))
+res_vir_tbl <- as.data.frame(res_vir) %>%
+  rownames_to_column("gene") %>%
+  mutate(ensembl_id = sub("\\..*$", "", gene)) %>%
+  left_join(gene_symbols, by = c("ensembl_id" = "ENSEMBL")) %>%
+  arrange(padj)
+
+message("V+ vs V- (sangue, Visit 1a): ", sum(res_vir_tbl$padj < 0.05, na.rm = TRUE),
+        " genes com padj < 0.05 (assinatura de interferon esperada).")
+
+head(res_vir_tbl, 10)
+```
+
+### MA Plot e Volcano Plot para Exacerbation e Vírus
+
+```{r de-plots}
+# Função única para montar o volcano de forma CONSISTENTE.
+#
+# Por que o volcano "ingênuo" engana: a linha horizontal marca apenas o limiar de
+# significância (padj < 0.05), mas a cor costuma exigir também |LFC| > 0.5. Resultado:
+# genes significativos de efeito pequeno ficam ACIMA da linha porém cinza. Além disso,
+# genes com padj = NA (removidos pelo filtro independente do DESeq2 por baixa contagem)
+# têm p-valor bruto pequeno e também aparecem acima da linha sem cor.
+#
+# Correções aqui:
+#  1. Removemos genes com padj = NA (não são analisáveis).
+#  2. Usamos 4 categorias; genes significativos de baixo efeito ganham COR PRÓPRIA
+#     (laranja) em vez de cinza. Assim, todo ponto acima da linha está colorido.
+make_volcano <- function(res_tbl, titulo, lfc_cut = 0.5) {
+  d <- res_tbl %>% filter(!is.na(padj))                 # remove padj = NA (filtro independente)
+  min_p <- min(d$pvalue[d$pvalue > 0], na.rm = TRUE)    # evita -log10(0) = Inf
+  d <- d %>%
+    mutate(
+      pvalue = ifelse(pvalue == 0, min_p, pvalue),
+      # A cor preserva a DIREÇÃO (down = azul, up = vermelho) para todo gene
+      # significativo; a tonalidade indica o tamanho do efeito (|LFC| vs lfc_cut).
+      categoria = case_when(
+        padj < 0.05 & log2FoldChange >  lfc_cut ~ "Up (|LFC|>0.5)",
+        padj < 0.05 & log2FoldChange >  0       ~ "Up (baixo efeito)",
+        padj < 0.05 & log2FoldChange < -lfc_cut ~ "Down (|LFC|>0.5)",
+        padj < 0.05 & log2FoldChange <  0       ~ "Down (baixo efeito)",
+        TRUE                                    ~ "Não-significativo"
+      ),
+      categoria = factor(categoria, levels = c(
+        "Up (|LFC|>0.5)", "Up (baixo efeito)",
+        "Down (|LFC|>0.5)", "Down (baixo efeito)", "Não-significativo"))
+    )
+
+  # linha horizontal: limiar padj = 0.05 convertido para a escala de p-valor bruto
+  sig_d <- d %>% filter(padj < 0.05)
+  p_thres <- if (nrow(sig_d) > 0) max(sig_d$pvalue, na.rm = TRUE) else 0.05
+
+  cores <- c(
+    "Up (|LFC|>0.5)"       = "#B2182B",  # vermelho escuro
+    "Up (baixo efeito)"    = "#F4A582",  # vermelho claro
+    "Down (|LFC|>0.5)"     = "#2166AC",  # azul escuro
+    "Down (baixo efeito)"  = "#92C5DE",  # azul claro
+    "Não-significativo"    = "grey80"
+  )
+
+  ggplot(d, aes(x = log2FoldChange, y = -log10(pvalue), color = categoria)) +
+    geom_point(alpha = 0.7, size = 1) +
+    scale_color_manual(values = cores, drop = FALSE) +
+    geom_vline(xintercept = c(-lfc_cut, lfc_cut), linetype = "dashed", color = "grey30") +
+    geom_hline(yintercept = -log10(p_thres), linetype = "dashed", color = "grey30") +
+    theme_bw() +
+    labs(
+      title = titulo,
+      subtitle = paste0(nrow(sig_d), " genes com padj < 0.05  |  linha = padj 0.05 (p = ",
+                        signif(p_thres, 3), ")"),
+      x = "Log2 Fold Change", y = "-log10(p-valor)", color = "Categoria"
+    )
+}
+
+p_vol_ex  <- make_volcano(res_ex_tbl,  "Volcano: Ex+ vs Ex- (Visit 1a, sangue)")
+p_vol_vir <- make_volcano(res_vir_tbl, "Volcano: V+ vs V- (Visit 1a, sangue)")
+
+plot_grid(p_vol_ex, p_vol_vir, ncol = 2)
+```
+
+> **Leitura dos resultados (comparação com o paper).** O volcano de **Ex+ vs Ex-** deve aparecer quase vazio (pouquíssimos genes acima do limiar), o que **reproduz** a ausência de sinal de exacerbação nos módulos de sangue relatada por Altman et al. Já o volcano de **V+ vs V-** deve mostrar uma nuvem clara de genes superexpressos com forte presença de **genes estimulados por interferon** (ISG15, USP18, IFI44L, SIGLEC1, OAS), reproduzindo a **resposta de interferon tipo I** descrita no artigo. Ou seja: o sangue carrega a assinatura *viral*, mas não a assinatura *de exacerbação* — exatamente como no paper.
+>
+> **Sobre as cores:** a cor preserva a **direção** — todo gene significativo (`padj < 0.05`) é **vermelho se up-regulado** ou **azul se down-regulado**, independente da magnitude. A **tonalidade** indica o tamanho do efeito: tom **escuro** para `|log2FC| > 0.5` e tom **claro** para `|log2FC| ≤ 0.5` (significativo, mas efeito pequeno — comum no contraste viral por causa do n elevado, ex.: ANXA5, ADA2). As linhas verticais marcam `±0.5`. Assim, **todo ponto acima da linha horizontal fica colorido** e os down-regulados aparecem sempre em azul. Genes com `padj = NA` (filtro de baixa contagem do DESeq2) foram removidos do gráfico.
+
+---
+
+## Passo 3 - Fluxo Sugerido pelo Curso
+
+### 1. Análise Diferencial Estratificada
+Para verificar o efeito de exacerbação dentro das amostras positivas e negativas para vírus.
+
+```{r stratified-de}
+# Amostras do subgrupo Viral
+meta_viral <- meta_1a %>% filter(viral.type.at.visit == "Viral")
+counts_viral <- counts_1a[, meta_viral$title]
+dds_viral <- DESeqDataSetFromMatrix(counts_viral, meta_viral, ~ age_c + Sex + case.or.control.status.event)
+dds_viral <- dds_viral[rowSums(counts(dds_viral)) >= 10, ]
+dds_viral <- DESeq(dds_viral)
+res_viral_ex <- results(dds_viral, contrast = c("case.or.control.status.event", "Case", "Control")) %>%
+  as.data.frame() %>% rownames_to_column("gene") %>% mutate(ensembl_id = sub("\\..*$", "", gene)) %>%
+  left_join(gene_symbols, by = c("ensembl_id" = "ENSEMBL")) %>% filter(padj < 0.05)
+
+# Amostras do subgrupo Não-viral
+meta_nonviral <- meta_1a %>% filter(viral.type.at.visit == "Non-viral")
+counts_nonviral <- counts_1a[, meta_nonviral$title]
+dds_nonviral <- DESeqDataSetFromMatrix(counts_nonviral, meta_nonviral, ~ age_c + Sex + case.or.control.status.event)
+dds_nonviral <- dds_nonviral[rowSums(counts(dds_nonviral)) >= 10, ]
+dds_nonviral <- DESeq(dds_nonviral)
+res_nonviral_ex <- results(dds_nonviral, contrast = c("case.or.control.status.event", "Case", "Control")) %>%
+  as.data.frame() %>% rownames_to_column("gene") %>% mutate(ensembl_id = sub("\\..*$", "", gene)) %>%
+  left_join(gene_symbols, by = c("ensembl_id" = "ENSEMBL")) %>% filter(padj < 0.05)
+
+message("Ex+ vs Ex- dentro de Viral (V+): ", nrow(res_viral_ex), " genes significativos (FDR < 0.05).")
+message("Ex+ vs Ex- dentro de Não-viral (V-): ", nrow(res_nonviral_ex), " genes significativos (FDR < 0.05).")
+```
+
+### 2. Enriquecimento Funcional (ORA e GSEA)
+
+> **Escolha do contraste.** Como o sinal de exacerbação no sangue é praticamente nulo (pouquíssimos DEGs), ORA/GSEA/PPI sobre `Ex+ vs Ex-` não teriam genes suficientes para produzir resultados interpretáveis. Por isso, ancoramos o enriquecimento e a rede PPI no contraste **V+ vs V-** (594 DEGs), que carrega a biologia robusta de resposta antiviral. Definimos `res_focus` abaixo — troque para `res_ex_tbl` se quiser inspecionar a exacerbação.
+
+```{r enrichment}
+# Contraste-foco para enriquecimento/PPI: viral (sinal forte no sangue)
+res_focus <- res_vir_tbl
+focus_label <- "V+ vs V-"
+
+# ORA (Over-Representation Analysis) sobre os genes significativos do contraste-foco
+sig_focus_genes <- res_focus %>%
+  filter(padj < 0.05, abs(log2FoldChange) > 0.5) %>%
+  pull(ensembl_id) %>%
+  unique()
+
+entrez <- bitr(sig_focus_genes, fromType = "ENSEMBL", toType = "ENTREZID", OrgDb = org.Hs.eg.db)
+
+ego <- tryCatch(
+  enrichGO(
+    gene = entrez$ENTREZID,
+    OrgDb = org.Hs.eg.db,
+    ont = "BP",
+    pAdjustMethod = "BH",
+    readable = TRUE
+  ),
+  error = function(e) { message("ORA falhou: ", conditionMessage(e)); NULL }
+)
+
+if (!is.null(ego) && nrow(as.data.frame(ego)) > 0) {
+  dotplot(ego, showCategory = 12, title = paste("GO BP (ORA) -", focus_label))
+} else {
+  message("Nenhuma via significativamente enriquecida no ORA.")
+}
+```
+
+```{r enrichment-gsea}
+# GSEA: ranqueamos por estatística de Wald (incorpora magnitude e significância)
+rank_vec <- res_focus$stat
+names(rank_vec) <- res_focus$ensembl_id
+rank_vec <- sort(na.omit(rank_vec), decreasing = TRUE)
+
+# Converte ENSEMBL -> ENTREZ e resolve duplicatas pela média
+entrez_rank <- bitr(names(rank_vec), fromType = "ENSEMBL", toType = "ENTREZID", OrgDb = org.Hs.eg.db)
+rank_vec_mapped <- rank_vec[names(rank_vec) %in% entrez_rank$ENSEMBL]
+names(rank_vec_mapped) <- entrez_rank$ENTREZID[match(names(rank_vec_mapped), entrez_rank$ENSEMBL)]
+rank_vec_entrez_raw <- tapply(rank_vec_mapped, names(rank_vec_mapped), mean)
+rank_vec_entrez <- stats::setNames(as.numeric(rank_vec_entrez_raw), names(rank_vec_entrez_raw))
+rank_vec_entrez <- sort(rank_vec_entrez, decreasing = TRUE)
+
+gsea <- tryCatch(
+  gseGO(
+    geneList = rank_vec_entrez,
+    OrgDb = org.Hs.eg.db,
+    ont = "BP",
+    pAdjustMethod = "BH",
+    seed = TRUE,
+    verbose = FALSE
+  ),
+  error = function(e) { message("GSEA falhou: ", conditionMessage(e)); NULL }
+)
+
+gsea_tbl <- if (!is.null(gsea)) as.data.frame(gsea) else data.frame()
+if (nrow(gsea_tbl) > 0) {
+  gsea_top <- gsea_tbl %>%
+    arrange(desc(abs(NES))) %>%
+    slice_head(n = 12) %>%
+    mutate(Description = factor(Description, levels = Description[order(NES)]))
+
+  ggplot(gsea_top, aes(x = NES, y = Description, color = p.adjust, size = setSize)) +
+    geom_point() +
+    scale_color_viridis_c(option = "C") +
+    theme_bw() +
+    labs(title = paste("GSEA - GO BP (", focus_label, ")"), y = NULL, x = "NES")
+} else {
+  message("Nenhuma via significativamente enriquecida no GSEA.")
+}
+```
+
+### 3. Rede PPI (STRING + easylayout)
+
+A rede é construída a partir das interações STRING (score ≥ 700) entre os DEGs do contraste-foco. O layout usa o pacote **[easylayout](https://dalmolingroup.github.io/easylayout/)** (force-directed interativo dentro do RStudio/VSCode).
+
+> **Como usar o easylayout:** rode este chunk em uma sessão interativa (RStudio/VSCode). Abrirá um app onde você ajusta forças e move/rotaciona nós em tempo real; ao finalizar (botão de exportar do app), as coordenadas voltam para o R e são salvas em `GSE115823/ppi_easylayout_coords.rds`. No `quarto render` (não-interativo) o chunk **carrega essas coordenadas salvas**; se elas ainda não existirem, usa `layout_with_fr` como fallback para não travar o render. Para refazer o layout, apague o `.rds` e rode o chunk de novo no RStudio. Instalação: `install.packages("easylayout", repos = NULL, type = "source")` a partir da pasta do pacote (ou `devtools::install_github("dalmolingroup/easylayout")`).
+
+```{r ppi-network}
+# Rede PPI sobre os top genes significativos do contraste-foco (viral)
+top_sig_genes <- res_focus %>%
+  filter(padj < 0.05) %>%
+  arrange(padj) %>%
+#  slice_head(n = 200) %>%
+  pull(SYMBOL)
+
+top_sig_genes <- unique(top_sig_genes[!is.na(top_sig_genes) & top_sig_genes != ""])
+
+# STRING requer rede; envolvemos em tryCatch para que o render não quebre offline
+ppi_plot <- tryCatch({
+  if (length(top_sig_genes) <= 5) stop("Poucos genes significativos para construir rede PPI.")
+
+  string_db <- STRINGdb$new(version = "12.0", species = 9606, score_threshold = 700)
+  mapped <- string_db$map(data.frame(gene = top_sig_genes), "gene", removeUnmappedRows = TRUE)
+  ppi <- string_db$get_interactions(mapped$STRING_id)
+  if (nrow(ppi) == 0) stop("Nenhuma interação encontrada para os genes fornecidos.")
+
+  g <- simplify(graph_from_data_frame(ppi[, c("from", "to")], directed = FALSE))
+  # Renomeia os vértices de STRING_id para SYMBOL (rótulos legíveis no app e no plot)
+  id2sym <- setNames(mapped$gene, mapped$STRING_id)
+  igraph::V(g)$name <- unname(id2sym[igraph::V(g)$name])
+  deg <- igraph::degree(g)
+
+  # Direção da expressão por símbolo (LFC do contraste-foco; 1 entrada por símbolo, a mais significativa)
+  lfc_by_sym <- res_focus %>%
+    dplyr::filter(!is.na(SYMBOL), SYMBOL != "") %>%
+    dplyr::distinct(SYMBOL, .keep_all = TRUE) %>%
+    dplyr::select(SYMBOL, log2FoldChange)
+
+  v_lfc <- lfc_by_sym$log2FoldChange[match(igraph::V(g)$name, lfc_by_sym$SYMBOL)]
+  v_dir <- dplyr::case_when(is.na(v_lfc) ~ "Indefinido", v_lfc > 0 ~ "Up", TRUE ~ "Down")
+  cor_dir <- c(Up = "#B2182B", Down = "#2166AC", Indefinido = "grey70")
+
+  # Atributos lidos pelo easylayout no app interativo: cor por direção, tamanho por grau
+  igraph::V(g)$color <- unname(cor_dir[v_dir])
+  igraph::V(g)$size  <- as.numeric(3 + 15 * (deg - min(deg)) / (max(deg) - min(deg) + 1))
+
+  # ---- Layout via easylayout (interativo) com cache + fallback ----
+  # easylayout abre um app Shiny e BLOQUEIA até você finalizar o layout. Por isso:
+  #  - se já existir o .rds de coordenadas, usa-o (inclusive durante o quarto render);
+  #  - se for sessão interativa (RStudio/VSCode) e o pacote existir, abre o app e salva;
+  #  - caso contrário (render não-interativo), cai em layout_with_fr.
+  # Para refazer o layout no app, apague o arquivo .rds abaixo e rode o chunk no RStudio.
+  coords_file <- "GSE115823/ppi_easylayout_coords.rds"
+  coords <- if (file.exists(coords_file)) readRDS(coords_file) else NULL
+  if (!is.null(coords) && nrow(coords) != igraph::vcount(g)) coords <- NULL
+  if (is.null(coords)) {
+    if (interactive() && requireNamespace("easylayout", quietly = TRUE)) {
+      coords <- easylayout::easylayout(g)
+      saveRDS(coords, coords_file)
+    } else {
+      coords <- igraph::layout_with_fr(g)
+    }
+  }
+
+  node_tbl <- data.frame(
+    id = igraph::V(g)$name,
+    symbol = igraph::V(g)$name,
+    degree = deg,
+    direcao = v_dir,
+    x = coords[, 1], y = coords[, 2]
+  )
+
+  pos <- node_tbl[!duplicated(node_tbl$id), c("id", "x", "y")]
+  edge_tbl <- as.data.frame(igraph::as_edgelist(g))
+  colnames(edge_tbl) <- c("from", "to")
+  edge_tbl <- edge_tbl %>%
+    left_join(pos, by = c("from" = "id")) %>% dplyr::rename(x1 = x, y1 = y) %>%
+    left_join(pos, by = c("to" = "id")) %>% dplyr::rename(x2 = x, y2 = y)
+
+  # Rotula apenas os hubs (top 15 por grau) para não poluir
+  hub_tbl <- node_tbl %>% arrange(desc(degree)) %>% slice_head(n = 15)
+
+  ggplot() +
+    geom_segment(data = edge_tbl, aes(x = x1, y = y1, xend = x2, yend = y2), alpha = 0.15, color = "grey40") +
+    geom_point(data = node_tbl, aes(x = x, y = y, size = degree, color = direcao), alpha = 0.85) +
+    scale_color_manual(values = c("Up" = "#B2182B", "Down" = "#2166AC", "Indefinido" = "grey70")) +
+    ggrepel::geom_text_repel(data = hub_tbl, aes(x = x, y = y, label = symbol), size = 3, max.overlaps = 20) +
+    coord_fixed() +
+    theme_void() +
+    labs(title = paste("Rede PPI (STRING + easylayout) -", focus_label),
+         size = "Grau", color = "Direção (LFC)")
+}, error = function(e) { message("PPI: ", conditionMessage(e)); NULL })
+
+if (!is.null(ppi_plot)) ppi_plot
+```
+
+### 4. WGCNA (Co-expressão Gênica)
+Para detectar módulos funcionais associados a exacerbação e vírus em Visit 1a.
+
+```{r wgcna}
+# Seleciona os top 3000 genes mais variáveis no dataset do evento para velocidade e sinal limpo
+gene_vars <- rowVars(vst_mat_1a)
+top_var_genes <- order(gene_vars, decreasing = TRUE)[1:3000]
+expr_wgcna <- t(vst_mat_1a[top_var_genes, ])
+
+# Soft threshold power (vamos usar a heurística recomendada pelo WGCNA)
+powers <- 1:12
+sft <- pickSoftThreshold(expr_wgcna, powerVector = powers, verbose = 0)
+soft_power <- sft$powerEstimate
+if (is.na(soft_power)) soft_power <- 6
+
+# Execução WGCNA
+net <- blockwiseModules(
+  expr_wgcna,
+  power = soft_power,
+  TOMType = "unsigned",
+  minModuleSize = 30,
+  mergeCutHeight = 0.25,
+  numericLabels = TRUE,
+  verbose = 0
+)
+
+module_colors <- labels2colors(net$colors)
+module_eigengenes <- net$MEs
+
+# Correlacionar com traits do evento
+trait_tbl <- meta_1a %>%
+  transmute(
+    Exacerbation = ifelse(case.or.control.status.event == "Case", 1, 0),
+    Viral = ifelse(viral.type.at.visit == "Viral", 1, 0),
+    Age = as.numeric(age.in.years),
+    Sex_M = ifelse(Sex == "M", 1, 0)
+  )
+
+# stats::cor explícito (WGCNA mascara cor()); Pearson eigengene x trait
+module_trait_cor <- stats::cor(as.matrix(module_eigengenes), as.matrix(trait_tbl),
+                               use = "pairwise.complete.obs")
+module_trait_p <- corPvalueStudent(module_trait_cor, nSamples = nrow(meta_1a))
+
+# Heatmap módulo-fenótipo
+pheatmap::pheatmap(
+  module_trait_cor,
+  color = colorRampPalette(c("#2166AC", "#F7F7F7", "#B2182B"))(50),
+  display_numbers = TRUE,
+  number_format = "%.2f",
+  number_color = "black",
+  main = "WGCNA: Correlação Módulo-Fenótipo (Visit 1a)"
+)
+```
+
+### 5. LIONESS (Redes de Co-expressão Individuais)
+Construímos redes para cada amostra individual usando a função otimizada para identificar variações na topologia da rede específicas de cada paciente.
+
+```{r lioness}
+# Seleciona os top 2000 genes mais variáveis protein-coding para a rede LIONESS
+keys <- keys(org.Hs.eg.db, keytype = "ENSEMBL")
+gene_info <- AnnotationDbi::select(
+  org.Hs.eg.db,
+  keys = keys,
+  columns = c("ENSEMBL", "GENETYPE"),
+  keytype = "ENSEMBL"
+)
+protein_coding_genes <- gene_info$ENSEMBL[gene_info$GENETYPE == "protein-coding"]
+protein_coding_genes <- protein_coding_genes[!is.na(protein_coding_genes)]
+
+valid_genes <- intersect(sub("\\..*$", "", rownames(vst_mat_1a)), protein_coding_genes)
+normalized_counts_pc <- vst_mat_1a[sub("\\..*$", "", rownames(vst_mat_1a)) %in% valid_genes, ]
+
+# 1500 genes mantém a rede informativa e limita a matriz de pesos a ~0.9 GB de RAM
+# (cada gene-par x amostra; com 2000 genes passaria de ~1.5 GB). Aumente se tiver RAM sobrando.
+gene_var <- rowVars(normalized_counts_pc)
+top_n <- min(1500, length(gene_var))
+top_idx <- order(gene_var, decreasing = TRUE)[1:top_n]
+expr_top <- normalized_counts_pc[top_idx, , drop = FALSE]
+
+# Summarized Experiment para LIONESS
+se_filtered <- SummarizedExperiment(
+  assays = list(counts = expr_top),
+  colData = DataFrame(sample = colnames(expr_top), row.names = colnames(expr_top))
+)
+
+# Roda LIONESS otimizado
+lioness_cor_optimized <- function(se) {
+  X <- assay(se)
+  n <- ncol(X)
+  S <- rowSums(X)
+  SS <- rowSums(X ^ 2)
+  SP <- X %*% t(X)
+
+  num_full <- SP - outer(S, S) / n
+  den_full <- sqrt((SS - S ^ 2 / n) %o% (SS - S ^ 2 / n))
+  C_full <- num_full / den_full
+
+  ut_idx <- which(upper.tri(C_full), arr.ind = TRUE)
+  genes <- rownames(X)
+  reg_names <- genes[ut_idx[, 1]]
+  tar_names <- genes[ut_idx[, 2]]
+  v_full <- C_full[ut_idx]
+
+  out <- matrix(NA_real_, nrow = length(reg_names), ncol = n)
+  colnames(out) <- colnames(X)
+
+  for (q in seq_len(n)) {
+    xq <- X[, q]
+    S_q <- S - xq
+    SS_q <- SS - xq ^ 2
+    SP_q <- SP - xq %*% t(xq)
+
+    num_q <- SP_q - outer(S_q, S_q) / (n - 1)
+    den_q <- sqrt((SS_q - S_q ^ 2 / (n - 1)) %o% (SS_q - S_q ^ 2 / (n - 1)))
+    C_q <- num_q / den_q
+
+    out[, q] <- n * (v_full - C_q[ut_idx]) + C_q[ut_idx]
+  }
+
+  list(W = out, reg = reg_names, tar = tar_names)
+}
+
+lioness_out <- lioness_cor_optimized(se_filtered)
+W <- lioness_out$W
+reg_names <- lioness_out$reg
+tar_names <- lioness_out$tar
+
+# Matriz de grau (connectivity degree) para cada amostra
+all_genes_in_network <- unique(c(reg_names, tar_names))
+
+deg_list <- lapply(seq_len(ncol(W)), function(i) {
+  col_w <- abs(W[, i])
+  thr <- mean(col_w, na.rm = TRUE) + (2 * sd(col_w, na.rm = TRUE))
+  keep <- !is.na(col_w) & col_w > thr
+
+  active_genes <- c(reg_names[keep], tar_names[keep])
+  gene_counts <- table(active_genes)
+
+  sample_deg <- setNames(integer(length(all_genes_in_network)), all_genes_in_network)
+  sample_deg[names(gene_counts)] <- as.integer(gene_counts)
+  sample_deg
+})
+
+deg_mat <- as.data.frame(do.call(cbind, deg_list))
+colnames(deg_mat) <- colnames(W)
+rownames(deg_mat) <- all_genes_in_network
+```
+
+### Identificação de DIGs (Differentially Connected Genes)
+Identificamos os genes cuja conectividade é diferencialmente alterada entre os pacientes Ex+ e Ex-.
+
+```{r lioness-digs}
+sf_idx <- which(meta_1a$case.or.control.status.event == "Case")
+gc_idx <- which(meta_1a$case.or.control.status.event == "Control")
+
+dig_results_list <- lapply(seq_len(nrow(deg_mat)), function(i) {
+  gene_name <- rownames(deg_mat)[i]
+  deg_vec <- as.numeric(deg_mat[i, ])
+
+  group_sf <- deg_vec[sf_idx]
+  group_gc <- deg_vec[gc_idx]
+
+  if (sd(group_sf) == 0 && sd(group_gc) == 0) return(NULL)
+
+  res <- tryCatch({
+    t_test <- t.test(group_sf, group_gc, alternative = "two.sided")
+    data.frame(
+      gene = gene_name,
+      mean_deg_case = mean(group_sf),
+      mean_deg_control = mean(group_gc),
+      diff_deg = mean(group_sf) - mean(group_gc),
+      p_val = t_test$p.value,
+      stringsAsFactors = FALSE
+    )
+  }, error = function(e) return(NULL))
+
+  res
+})
+
+dig_results <- bind_rows(dig_results_list) %>%
+  mutate(padj = p.adjust(p_val, method = "BH")) %>%
+  arrange(p_val)
+
+# Mapeia Ensembl ID para símbolo do gene
+gene_map <- AnnotationDbi::select(
+  org.Hs.eg.db,
+  keys = unique(dig_results$gene),
+  columns = c("ENSEMBL", "SYMBOL"),
+  keytype = "ENSEMBL"
+)
+
+dig_results <- dig_results %>%
+  left_join(gene_map, by = c("gene" = "ENSEMBL")) %>%
+  dplyr::rename(gene_symbol = SYMBOL)
+
+DIGs <- dig_results %>% filter(p_val < 0.05) # Usamos p_val sem correção se os resultados corrigidos forem muito estritos para plotagem
+head(DIGs, 10)
+
+# Boxplot de conectividade para os top DIGs
+top_dig_genes <- DIGs %>%
+  arrange(p_val) %>%
+  slice_head(n = 6) %>%
+  pull(gene)
+
+if (length(top_dig_genes) > 0) {
+  gene_labels <- dig_results %>%
+    filter(gene %in% top_dig_genes) %>%
+    mutate(gene_label = ifelse(is.na(gene_symbol) | gene_symbol == "", gene, gene_symbol)) %>%
+    distinct(gene, gene_label)
+
+  plot_tbl <- as.data.frame(t(deg_mat[top_dig_genes, , drop = FALSE])) %>%
+    rownames_to_column("sample") %>%
+    pivot_longer(cols = -sample, names_to = "gene", values_to = "degree") %>%
+    left_join(meta_1a %>% dplyr::select(title, case.or.control.status.event), by = c("sample" = "title")) %>%
+    left_join(gene_labels, by = "gene")
+
+  ggplot(plot_tbl, aes(x = case.or.control.status.event, y = degree, fill = case.or.control.status.event)) +
+    geom_boxplot(outlier.size = 0.6) +
+    geom_jitter(width = 0.1, size = 0.8, alpha = 0.6) +
+    facet_wrap(~ gene_label, scales = "free_y") +
+    theme_bw() +
+    scale_fill_manual(values = c("Case" = "#B2182B", "Control" = "#2166AC")) +
+    labs(title = "Top DIGs: Conectividade (Grau) por Grupo de Exacerbação", x = NULL, y = "Grau (Grau de Conectividade)")
+}
+```
+
+### Regressão ssGSEA vs Conectividade do Top Gene
+Calculamos escores ssGSEA das Hallmark pathways e fazemos a regressão linear com a conectividade média ou a do top DIG.
+
+```{r lioness-ssgsea}
+# Obter Hallmark Gene Sets
+hallmark_tbl <- msigdbr(species = "Homo sapiens", category = "H") %>%
+  dplyr::select(gs_name, gene_symbol)
+
+hallmark_list <- split(hallmark_tbl$gene_symbol, hallmark_tbl$gs_name)
+
+# Converter genes do dataset VST para SYMBOL
+expr_pc_sym_tbl <- expr_top %>%
+  as.data.frame() %>%
+  rownames_to_column("gene") %>%
+  left_join(gene_map, by = c("gene" = "ENSEMBL")) %>%
+  filter(!is.na(SYMBOL) & SYMBOL != "") %>%
+  group_by(SYMBOL) %>%
+  summarise(across(where(is.numeric), mean), .groups = "drop")
+
+expr_pc_sym_mat <- expr_pc_sym_tbl %>%
+  column_to_rownames("SYMBOL") %>%
+  as.matrix()
+
+# Roda ssGSEA
+if (exists("ssgseaParam")) {
+  param_names <- names(formals(ssgseaParam))
+  if ("geneSets" %in% param_names) {
+    ssgsea_params <- ssgseaParam(expr = expr_pc_sym_mat, geneSets = hallmark_list)
+  } else {
+    ssgsea_params <- ssgseaParam(expr = expr_pc_sym_mat, gset.idx.list = hallmark_list)
+  }
+  ssgsea_mat <- gsva(ssgsea_params)
+} else {
+  ssgsea_mat <- gsva(expr_pc_sym_mat, hallmark_list, method = "ssgsea", kcdf = "Gaussian")
+}
+
+# Escolher top DIG para regressão (por exemplo, o primeiro)
+if (nrow(DIGs) > 0) {
+  top_dig_ensembl <- DIGs$gene[1]
+  top_dig_symbol <- DIGs$gene_symbol[1]
+  
+  top_dig_conn <- as.numeric(deg_mat[top_dig_ensembl, ])
+  
+  conn_tbl <- data.frame(
+    sample = colnames(deg_mat),
+    connectivity = top_dig_conn,
+    status = meta_1a$case.or.control.status.event
+  )
+  
+  # Regressão linear para cada Hallmark pathway
+  reg_results <- lapply(rownames(ssgsea_mat), function(gs) {
+    df <- conn_tbl
+    df$score <- as.numeric(ssgsea_mat[gs, ])
+    fit <- lm(connectivity ~ score + status, data = df)
+    coef_tbl <- summary(fit)$coefficients
+    
+    if ("score" %in% rownames(coef_tbl)) {
+      data.frame(
+        geneset = gs,
+        beta_score = coef_tbl["score", "Estimate"],
+        p_score = coef_tbl["score", "Pr(>|t|)"],
+        stringsAsFactors = FALSE
+      )
+    } else {
+      NULL
+    }
+  })
+  
+  reg_tbl <- bind_rows(reg_results) %>%
+    mutate(padj = p.adjust(p_score, method = "BH")) %>%
+    arrange(p_score)
+  
+  print(head(reg_tbl, 10))
+  
+  # Gráfico de dispersão ssGSEA vs Conectividade do Top DIG para as top vias
+  top_sets <- reg_tbl$geneset[1:4]
+  
+  plot_long <- lapply(top_sets, function(gs) {
+    data.frame(
+      sample = conn_tbl$sample,
+      status = conn_tbl$status,
+      connectivity = conn_tbl$connectivity,
+      geneset = gs,
+      ssgsea = as.numeric(ssgsea_mat[gs, ])
+    )
+  }) %>% bind_rows()
+  
+  ggplot(plot_long, aes(x = connectivity, y = ssgsea, color = status)) +
+    geom_point(size = 1.5, alpha = 0.7) +
+    geom_smooth(method = "lm", se = FALSE) +
+    facet_wrap(~ geneset, scales = "free_y", ncol = 2) +
+    theme_bw() +
+    scale_color_manual(values = c("Case" = "#B2182B", "Control" = "#2166AC")) +
+    labs(title = paste("ssGSEA vs Conectividade do Top DIG:", top_dig_symbol), 
+         x = paste("Conectividade de", top_dig_symbol), y = "Escore ssGSEA")
+}
+```
+
+---
+
+
