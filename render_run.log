@@ -1,0 +1,14 @@
+[31m
+
+processing file: asthma_analysis.qmd
+[39m1/37                      
+2/37 [libraries]          
+[31mError in `library()`:
+! there is no package called 'ComplexHeatmap'
+Backtrace:
+    ▆
+ 1. └─base::library(ComplexHeatmap)
+[39m[31m
+Quitting from asthma_analysis.qmd:40-68 [libraries]
+Execution halted
+[39m[33mWARN: Error encountered when rendering files[39m

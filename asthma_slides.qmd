@@ -1,0 +1,139 @@
+---
+title: "RNA-seq — Children Asthma (GSE115823)"
+subtitle: "Pipeline downstream de bulk RNA-seq: QC, reprodução do artigo e fluxo do curso"
+date: today
+format:
+  revealjs:
+    theme: simple
+    slide-number: true
+    incremental: false
+    transition: slide
+    width: 1280
+    height: 720
+    highlight-style: github
+    embed-resources: true
+    footer: "GSE115823 / SRP150552 — Altman et al., 2019 (Nature Immunology)"
+editor: visual
+---
+
+## Objetivo {.smaller}
+
+Executar o **pipeline de downstream** para o estudo **Children Asthma** (511 amostras, 4 condições principais).
+
+- **QC e sanidade** dos dados de contagem
+- **Reproduzir** as descobertas originais do artigo (Altman et al., 2019, *Nature Immunology*)
+- Rodar as etapas sugeridas pelo curso:
+  - Análise diferencial **estratificada**
+  - Enriquecimento de vias (**ORA** e **GSEA**)
+  - Rede **PPI** (STRING) · **WGCNA** (co-expressão) · Redes individuais via **LIONESS**
+
+## Desenho Experimental {.smaller}
+
+Estudo **longitudinal** de crianças com asma propensa a exacerbações durante eventos de resfriado comum.
+
+| Eixo | Grupos | Definição |
+|------|--------|-----------|
+| **Exacerbation (Ex)** | `Case` vs `Control` | Exacerbação que exigiu corticosteroide sistêmico vs resfriado sem exacerbação |
+| **Virus (V)** | `Viral` vs `Non-viral` | Vírus detectado por PCR nasal vs sem detecção |
+| **Visitas** | V0 → V1a → V1b → V2a → V2b | Baseline → início agudo → pico → recuperação precoce → tardia |
+
+::: {.callout-note}
+A maior parte das análises é restrita à **Visit 1a** (pico agudo, um ponto por evento) — evita medidas repetidas, já que os metadados públicos não trazem ID de participante.
+:::
+
+## ⚠️ Nota crítica: tecido e expectativas {.smaller}
+
+Este dataset é **RNA-seq de sangue periférico**. No artigo, o sinal de exacerbação foi **dominado pelo epitélio nasal**.
+
+::: {.callout-important}
+Dos 94 módulos de coexpressão, **13 módulos nasais** diferiram entre Ex+/Ex- (FDR<0,05). Os autores afirmam que **não houve diferenças nos módulos de sangue**.
+:::
+
+**Achados fiéis esperados a partir do sangue:**
+
+1. **Composição celular** do sangue **não difere** entre Ex+ e Ex- (reproduz a Tabela 1)
+2. **Sinal de exacerbação no sangue é mínimo** (pouquíssimos DEGs) — *confirma* o paper
+3. **Sinal viral é robusto** → reproduz a **resposta de interferon tipo I** (ISG15, USP18, IFI44L, SIGLEC1)
+
+# Passo 1 — Sanidade dos Dados (QC)
+
+## Tamanho de biblioteca e genes detectados {.smaller}
+
+**Profundidade e complexidade homogêneas** entre amostras — sem outliers de baixa cobertura. Colorido por *Visit*.
+
+![QC básico: reads por amostra (topo) e genes com contagem > 0 (base).](slides_figs/fig00.png){.r-stretch}
+
+## Correlação entre amostras {.smaller}
+
+Pearson sobre `log1p` dos top 1000 genes (subamostra de 100). **Alta correlação global** (R > 0,9) — sem agrupamento espúrio por lote.
+
+![Heatmap de correlação anotado por *Visit* e *Status*.](slides_figs/fig01.png){.r-stretch}
+
+## Distribuição: pré vs pós-VST {.smaller}
+
+A **VST** (variance-stabilizing transformation) homogeniza as distribuições entre amostras, deixando-as comparáveis para PCA e co-expressão.
+
+![Boxplots de expressão antes (log1p) e depois da normalização VST.](slides_figs/fig02.png){.r-stretch}
+
+## PCA global (Visit 1a) {.smaller}
+
+**Sem separação por status de exacerbação** (cor) — coerente com sinal mínimo no sangue. Forma = status viral.
+
+![PCA sobre a matriz VST, Case (vermelho) vs Control (azul).](slides_figs/fig03.png){.r-stretch}
+
+# Passo 2 — Reprodução dos Resultados Originais
+
+## Diferenciais celulares — Tabela 1 {.smaller}
+
+Tipos celulares do sangue **não diferem** entre Ex+ e Ex- (todos **p > 0,05**) → os sinais de expressão **não** vêm de mudança na proporção celular.
+
+![Diferenciais hematológicos: Case (Ex+) vs Control (Ex-).](slides_figs/fig04.png){.r-stretch}
+
+## Expressão diferencial — Volcano plots {.smaller}
+
+**Ex+ vs Ex- = apenas 4 DEGs** (sinal de exacerbação ausente no sangue) · **V+ vs V- = 594 DEGs** (resposta antiviral robusta). Cor = direção; tonalidade = tamanho do efeito.
+
+![Volcanos lado a lado (Visit 1a, sangue). O sangue carrega a assinatura *viral*, não a de *exacerbação*.](slides_figs/fig05.png){.r-stretch}
+
+::: {.notes}
+Reproduz a ausência de sinal de exacerbação nos módulos de sangue (Altman et al.) e a resposta de interferon tipo I.
+:::
+
+# Passo 3 — Resultados
+## Enriquecimento — ORA (GO BP) {.smaller}
+
+::: {.callout-warning title="Escolha do contraste"}
+Sinal de exacerbação ~nulo → ORA/GSEA/PPI ancorados no contraste **V+ vs V-** (sinal forte).
+:::
+
+Vias dominadas por **resposta a vírus**, **processo viral** e **resposta a interferon tipo I**.
+
+![ORA: GO Biological Process sobre os DEGs virais (`enrichGO`).](slides_figs/fig06.png){.r-stretch}
+
+## Enriquecimento — GSEA (GO BP) {.smaller}
+
+![GSEA: bubble plot por NES, colorido por p.adjust e dimensionado por tamanho do conjunto.](slides_figs/fig07.png){.r-stretch}
+
+## Rede PPI (STRING + easylayout) {.smaller}
+
+Interações STRING (**score ≥ 700**) entre os DEGs virais. Nós coloridos por direção (LFC), tamanho por grau.
+
+![Rede PPI do contraste viral — hubs de genes estimulados por interferon.](slides_figs/fig08.png){.r-stretch}
+
+## WGCNA — correlação módulo-fenótipo {.smaller}
+
+Módulos de co-expressão (top 3000 genes variáveis) correlacionados com traits. **Módulos respondem ao status viral**, não à exacerbação.
+
+![Heatmap WGCNA: correlação eigengene × fenótipo (Visit 1a).](slides_figs/fig09.png){.r-stretch}
+
+## LIONESS — DIGs (genes diferencialmente conectados) {.smaller}
+
+Rede de co-expressão **por amostra** → grau de conectividade por gene. Top DIGs com conectividade alterada entre Ex+ e Ex-.
+
+![Boxplots de conectividade dos top 6 DIGs por grupo de exacerbação.](slides_figs/fig10.png){.r-stretch}
+
+## LIONESS — ssGSEA vs conectividade {.smaller}
+
+Liga a **topologia individual** à atividade de vias **Hallmark** (ssGSEA), via regressão `connectivity ~ score + status`.
+
+![Dispersão ssGSEA × conectividade do top DIG nas vias mais associadas.](slides_figs/fig11.png){.r-stretch}

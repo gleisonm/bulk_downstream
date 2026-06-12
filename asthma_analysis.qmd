@@ -460,35 +460,59 @@ message("Ex+ vs Ex- dentro de Não-viral (V-): ", nrow(res_nonviral_ex), " genes
 ### 2. Enriquecimento Funcional (ORA e GSEA)
 
 > **Escolha do contraste.** Como o sinal de exacerbação no sangue é praticamente nulo (pouquíssimos DEGs), ORA/GSEA/PPI sobre `Ex+ vs Ex-` não teriam genes suficientes para produzir resultados interpretáveis. Por isso, ancoramos o enriquecimento e a rede PPI no contraste **V+ vs V-** (594 DEGs), que carrega a biologia robusta de resposta antiviral. Definimos `res_focus` abaixo — troque para `res_ex_tbl` se quiser inspecionar a exacerbação.
+>
+> **Direção separada.** No ORA enriquecemos **separadamente** os genes *up-* e *down-regulados* (via `compareCluster`), em vez de juntar as duas listas. Vias **induzidas** e **reprimidas** têm biologia distinta; misturá-las dilui o sinal e mascara qual processo está sendo ativado vs. desligado.
 
 ```{r enrichment}
 # Contraste-foco para enriquecimento/PPI: viral (sinal forte no sangue)
 res_focus <- res_vir_tbl
 focus_label <- "V+ vs V-"
 
-# ORA (Over-Representation Analysis) sobre os genes significativos do contraste-foco
-sig_focus_genes <- res_focus %>%
-  filter(padj < 0.05, abs(log2FoldChange) > 0.5) %>%
-  pull(ensembl_id) %>%
-  unique()
+# ORA (Over-Representation Analysis) — enriquecemos SEPARADAMENTE os genes
+# up- e down-regulados. Misturar as duas direções dilui o sinal: vias induzidas
+# (ex.: resposta antiviral) e reprimidas têm biologia distinta e devem aparecer
+# em listas próprias.
+sig_focus <- res_focus %>%
+  filter(padj < 0.05, abs(log2FoldChange) > 0.5)
 
-entrez <- bitr(sig_focus_genes, fromType = "ENSEMBL", toType = "ENTREZID", OrgDb = org.Hs.eg.db)
+up_genes   <- sig_focus %>% filter(log2FoldChange >  0) %>% pull(ensembl_id) %>% unique()
+down_genes <- sig_focus %>% filter(log2FoldChange <  0) %>% pull(ensembl_id) %>% unique()
 
-ego <- tryCatch(
-  enrichGO(
-    gene = entrez$ENTREZID,
-    OrgDb = org.Hs.eg.db,
-    ont = "BP",
-    pAdjustMethod = "BH",
-    readable = TRUE
-  ),
+map_entrez <- function(ens) {
+  if (length(ens) == 0) return(character(0))
+  m <- tryCatch(
+    bitr(ens, fromType = "ENSEMBL", toType = "ENTREZID", OrgDb = org.Hs.eg.db),
+    error = function(e) NULL
+  )
+  if (is.null(m)) character(0) else unique(m$ENTREZID)
+}
+
+gene_clusters <- list(Up = map_entrez(up_genes), Down = map_entrez(down_genes))
+gene_clusters <- gene_clusters[vapply(gene_clusters, length, integer(1)) > 0]
+
+message(sprintf("ORA: %d genes Up, %d genes Down (|LFC|>0.5, padj<0.05)",
+                length(up_genes), length(down_genes)))
+
+# compareCluster roda enrichGO em cada conjunto e gera um dotplot lado-a-lado
+ego_cmp <- tryCatch(
+  if (length(gene_clusters) > 0) {
+    compareCluster(
+      geneClusters = gene_clusters,
+      fun          = "enrichGO",
+      OrgDb        = org.Hs.eg.db,
+      ont          = "BP",
+      pAdjustMethod = "BH",
+      readable     = TRUE
+    )
+  } else NULL,
   error = function(e) { message("ORA falhou: ", conditionMessage(e)); NULL }
 )
 
-if (!is.null(ego) && nrow(as.data.frame(ego)) > 0) {
-  dotplot(ego, showCategory = 12, title = paste("GO BP (ORA) -", focus_label))
+if (!is.null(ego_cmp) && nrow(as.data.frame(ego_cmp)) > 0) {
+  dotplot(ego_cmp, showCategory = 10) +
+    ggtitle(paste("GO BP (ORA) por direção -", focus_label))
 } else {
-  message("Nenhuma via significativamente enriquecida no ORA.")
+  message("Nenhuma via significativamente enriquecida no ORA (Up/Down).")
 }
 ```
 
