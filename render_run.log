@@ -3,12 +3,79 @@
 processing file: asthma_analysis.qmd
 [39m1/37                      
 2/37 [libraries]          
-[31mError in `library()`:
-! there is no package called 'ComplexHeatmap'
-Backtrace:
-    ▆
- 1. └─base::library(ComplexHeatmap)
-[39m[31m
-Quitting from asthma_analysis.qmd:40-68 [libraries]
-Execution halted
-[39m[33mWARN: Error encountered when rendering files[39m
+3/37                      
+4/37 [import]             
+5/37                      
+6/37 [qc-basic]           
+7/37                      
+8/37 [qc-correlation]     
+9/37                      
+10/37 [qc-prepost]         
+11/37                      
+12/37 [qc-pca]             
+13/37                      
+14/37 [celldiff-comparison]
+15/37                      
+16/37 [de-exacerbation]    
+17/37                      
+18/37 [de-virus]           
+19/37                      
+20/37 [de-plots]           
+21/37                      
+22/37 [stratified-de]      
+23/37                      
+24/37 [enrichment]         
+25/37                      
+26/37 [enrichment-gsea]    
+27/37                      
+28/37 [ppi-network]        
+[31mtrying URL 'https://stringdb-downloads.org/download/protein.aliases.v12.0/9606.protein.aliases.v12.0.txt.gz'
+[39m[31mContent type 'application/octet-stream' length 19777800 bytes (18.9 MB)
+[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=
+downloaded 18.9 MB
+
+[39m[31mtrying URL 'https://stringdb-downloads.org/download/protein.info.v12.0/9606.protein.info.v12.0.txt.gz'
+[39m[31mContent type 'application/octet-stream' length 1970090 bytes (1.9 MB)
+[39m[31m=[39m[31m=[39m[31m=[39m[31m===[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m=[39m[31m==[39m[31m==[39m[31m=[39m[31m=====[39m[31m=
+downloaded 1.9 MB
+
+[39m[31mtrying URL 'https://stringdb-downloads.org/download/stream/protein.links.v12.0/9606.protein.links.v12.0.min700.txt.gz'
+[39m[31mdownloaded 3.2 MB
+
+[39m29/37                      
+30/37 [wgcna]              
+31/37                      
+32/37 [lioness]            
+33/37                      
+34/37 [lioness-digs]       
+35/37                      
+36/37 [lioness-ssgsea]     
+37/37                      
+[31moutput file: asthma_analysis.knit.md
+
+[39m[1mpandoc [22m
+  to: html
+  output-file: asthma_analysis.html
+  standalone: true
+  embed-resources: true
+  section-divs: true
+  html-math-method: mathjax
+  wrap: none
+  default-image-extension: png
+  toc: true
+  toc-depth: 3
+  variables: {}
+  
+[1mmetadata[22m
+  document-css: false
+  link-citations: true
+  date-format: long
+  lang: en
+  engines:
+    - path: /opt/quarto/share/extension-subtrees/julia-engine/_extensions/julia-engine/julia-engine.js
+  title: RNA-seq - Estudo Children Asthma (GSE115823)
+  author: Diego M. Coelho & Antigravity Assistant
+  editor: visual
+  
+Output created: asthma_analysis.html
+

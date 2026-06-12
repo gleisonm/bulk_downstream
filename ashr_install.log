@@ -1,0 +1,143 @@
+Installing package into ‘/home/gleison/R/x86_64-pc-linux-gnu-library/4.6’
+(as ‘lib’ is unspecified)
+also installing the dependencies ‘truncnorm’, ‘mixsqp’, ‘SQUAREM’, ‘etrunct’, ‘invgamma’
+
+trying URL 'https://cloud.r-project.org/src/contrib/truncnorm_1.0-9.tar.gz'
+trying URL 'https://cloud.r-project.org/src/contrib/mixsqp_0.3-54.tar.gz'
+trying URL 'https://cloud.r-project.org/src/contrib/SQUAREM_2026.1.tar.gz'
+trying URL 'https://cloud.r-project.org/src/contrib/etrunct_0.1.tar.gz'
+trying URL 'https://cloud.r-project.org/src/contrib/invgamma_1.2.tar.gz'
+trying URL 'https://cloud.r-project.org/src/contrib/ashr_2.2-63.tar.gz'
+begin installing package ‘truncnorm’
+begin installing package ‘mixsqp’
+begin installing package ‘invgamma’
+begin installing package ‘SQUAREM’
+begin installing package ‘etrunct’
+* installing *source* package ‘etrunct’ ...
+** this is package ‘etrunct’ version ‘0.1’
+** package ‘etrunct’ successfully unpacked and MD5 sums checked
+** using staged installation
+** R
+** byte-compile and prepare package for lazy loading
+** help
+*** installing help indices
+** building package indices
+** testing if installed package can be loaded from temporary location
+** testing if installed package can be loaded from final location
+** testing if installed package keeps a record of temporary installation path
+* DONE (etrunct)
+* installing *source* package ‘invgamma’ ...
+** this is package ‘invgamma’ version ‘1.2’
+** package ‘invgamma’ successfully unpacked and MD5 sums checked
+** using staged installation
+** R
+** byte-compile and prepare package for lazy loading
+** help
+*** installing help indices
+** building package indices
+** testing if installed package can be loaded from temporary location
+** testing if installed package can be loaded from final location
+** testing if installed package keeps a record of temporary installation path
+* DONE (invgamma)
+* installing *source* package ‘SQUAREM’ ...
+** this is package ‘SQUAREM’ version ‘2026.1’
+** package ‘SQUAREM’ successfully unpacked and MD5 sums checked
+** using staged installation
+** R
+** demo
+** inst
+** byte-compile and prepare package for lazy loading
+** help
+*** installing help indices
+** building package indices
+** installing vignettes
+** testing if installed package can be loaded from temporary location
+** testing if installed package can be loaded from final location
+** testing if installed package keeps a record of temporary installation path
+* DONE (SQUAREM)
+* installing *source* package ‘truncnorm’ ...
+** this is package ‘truncnorm’ version ‘1.0-9’
+** package ‘truncnorm’ successfully unpacked and MD5 sums checked
+** using staged installation
+** libs
+using C compiler: ‘gcc (GCC) 16.1.1 20260430’
+make[1]: Entering directory '/tmp/RtmpZ3YKc4/R.INSTALL30b480546fc9b5/truncnorm/src'
+gcc -I"/usr/include/R/" -DNDEBUG   -I/usr/local/include    -fpic  -march=x86-64-v3 -mtune=haswell -O3 -pipe -fno-plt -fexceptions         -Wp,-D_FORTIFY_SOURCE=3 -Wformat -Werror=format-security         -fstack-clash-protection -fcf-protection -mpclmul -g1 -ffile-prefix-map=/startdir/src=/usr/src/debug/r -flto=auto -ffat-lto-objects  -c exports.c -o exports.o
+gcc -I"/usr/include/R/" -DNDEBUG   -I/usr/local/include    -fpic  -march=x86-64-v3 -mtune=haswell -O3 -pipe -fno-plt -fexceptions         -Wp,-D_FORTIFY_SOURCE=3 -Wformat -Werror=format-security         -fstack-clash-protection -fcf-protection -mpclmul -g1 -ffile-prefix-map=/startdir/src=/usr/src/debug/r -flto=auto -ffat-lto-objects  -c rtruncnorm.c -o rtruncnorm.o
+gcc -I"/usr/include/R/" -DNDEBUG   -I/usr/local/include    -fpic  -march=x86-64-v3 -mtune=haswell -O3 -pipe -fno-plt -fexceptions         -Wp,-D_FORTIFY_SOURCE=3 -Wformat -Werror=format-security         -fstack-clash-protection -fcf-protection -mpclmul -g1 -ffile-prefix-map=/startdir/src=/usr/src/debug/r -flto=auto -ffat-lto-objects  -c truncnorm.c -o truncnorm.o
+gcc -I"/usr/include/R/" -DNDEBUG   -I/usr/local/include    -fpic  -march=x86-64-v3 -mtune=haswell -O3 -pipe -fno-plt -fexceptions         -Wp,-D_FORTIFY_SOURCE=3 -Wformat -Werror=format-security         -fstack-clash-protection -fcf-protection -mpclmul -g1 -ffile-prefix-map=/startdir/src=/usr/src/debug/r -flto=auto -ffat-lto-objects  -c zeroin.c -o zeroin.o
+gcc -shared -L/usr/lib64/R/lib -Wl,-O1 -Wl,--sort-common -Wl,--as-needed -Wl,-z,relro -Wl,-z,now -Wl,-z,pack-relative-relocs -flto=auto -o truncnorm.so exports.o rtruncnorm.o truncnorm.o zeroin.o -L/usr/lib64/R/lib -lR
+make[1]: Leaving directory '/tmp/RtmpZ3YKc4/R.INSTALL30b480546fc9b5/truncnorm/src'
+installing to /home/gleison/R/x86_64-pc-linux-gnu-library/4.6/00LOCK-truncnorm/00new/truncnorm/libs
+** R
+** byte-compile and prepare package for lazy loading
+** help
+*** installing help indices
+** building package indices
+** testing if installed package can be loaded from temporary location
+** checking absolute paths in shared objects and dynamic libraries
+** testing if installed package can be loaded from final location
+** testing if installed package keeps a record of temporary installation path
+* DONE (truncnorm)
+* installing *source* package ‘mixsqp’ ...
+** this is package ‘mixsqp’ version ‘0.3-54’
+** package ‘mixsqp’ successfully unpacked and MD5 sums checked
+** using staged installation
+** libs
+using C++ compiler: ‘g++ (GCC) 16.1.1 20260430’
+make[1]: Entering directory '/tmp/RtmpEK7ggu/R.INSTALL30b47a3be0bcd9/mixsqp/src'
+g++ -std=gnu++20 -I"/usr/include/R/" -DNDEBUG  -I'/home/gleison/R/x86_64-pc-linux-gnu-library/4.6/Rcpp/include' -I'/home/gleison/R/x86_64-pc-linux-gnu-library/4.6/RcppArmadillo/include' -I/usr/local/include   -fopenmp -DARMA_DONT_PRINT_ERRORS -DARMA_NO_DEBUG -DARMA_USE_BLAS -DARMA_DONT_USE_OPENMP -DARMA_WARN_LEVEL=1 -fpic  -march=x86-64-v3 -mtune=haswell -O3 -pipe -fno-plt -fexceptions         -Wp,-D_FORTIFY_SOURCE=3 -Wformat -Werror=format-security         -fstack-clash-protection -fcf-protection -mpclmul -Wp,-D_GLIBCXX_ASSERTIONS -g1 -ffile-prefix-map=/startdir/src=/usr/src/debug/r -flto=auto -ffat-lto-objects   -c RcppExports.cpp -o RcppExports.o
+g++ -std=gnu++20 -I"/usr/include/R/" -DNDEBUG  -I'/home/gleison/R/x86_64-pc-linux-gnu-library/4.6/Rcpp/include' -I'/home/gleison/R/x86_64-pc-linux-gnu-library/4.6/RcppArmadillo/include' -I/usr/local/include   -fopenmp -DARMA_DONT_PRINT_ERRORS -DARMA_NO_DEBUG -DARMA_USE_BLAS -DARMA_DONT_USE_OPENMP -DARMA_WARN_LEVEL=1 -fpic  -march=x86-64-v3 -mtune=haswell -O3 -pipe -fno-plt -fexceptions         -Wp,-D_FORTIFY_SOURCE=3 -Wformat -Werror=format-security         -fstack-clash-protection -fcf-protection -mpclmul -Wp,-D_GLIBCXX_ASSERTIONS -g1 -ffile-prefix-map=/startdir/src=/usr/src/debug/r -flto=auto -ffat-lto-objects   -c misc.cpp -o misc.o
+g++ -std=gnu++20 -I"/usr/include/R/" -DNDEBUG  -I'/home/gleison/R/x86_64-pc-linux-gnu-library/4.6/Rcpp/include' -I'/home/gleison/R/x86_64-pc-linux-gnu-library/4.6/RcppArmadillo/include' -I/usr/local/include   -fopenmp -DARMA_DONT_PRINT_ERRORS -DARMA_NO_DEBUG -DARMA_USE_BLAS -DARMA_DONT_USE_OPENMP -DARMA_WARN_LEVEL=1 -fpic  -march=x86-64-v3 -mtune=haswell -O3 -pipe -fno-plt -fexceptions         -Wp,-D_FORTIFY_SOURCE=3 -Wformat -Werror=format-security         -fstack-clash-protection -fcf-protection -mpclmul -Wp,-D_GLIBCXX_ASSERTIONS -g1 -ffile-prefix-map=/startdir/src=/usr/src/debug/r -flto=auto -ffat-lto-objects   -c mixem.cpp -o mixem.o
+g++ -std=gnu++20 -I"/usr/include/R/" -DNDEBUG  -I'/home/gleison/R/x86_64-pc-linux-gnu-library/4.6/Rcpp/include' -I'/home/gleison/R/x86_64-pc-linux-gnu-library/4.6/RcppArmadillo/include' -I/usr/local/include   -fopenmp -DARMA_DONT_PRINT_ERRORS -DARMA_NO_DEBUG -DARMA_USE_BLAS -DARMA_DONT_USE_OPENMP -DARMA_WARN_LEVEL=1 -fpic  -march=x86-64-v3 -mtune=haswell -O3 -pipe -fno-plt -fexceptions         -Wp,-D_FORTIFY_SOURCE=3 -Wformat -Werror=format-security         -fstack-clash-protection -fcf-protection -mpclmul -Wp,-D_GLIBCXX_ASSERTIONS -g1 -ffile-prefix-map=/startdir/src=/usr/src/debug/r -flto=auto -ffat-lto-objects   -c mixsqp.cpp -o mixsqp.o
+mixsqp.cpp:3:9: warning: ‘ARMA_DONT_PRINT_ERRORS’ redefined
+    3 | #define ARMA_DONT_PRINT_ERRORS
+      |         ^~~~~~~~~~~~~~~~~~~~~~
+<command-line>: note: this is the location of the previous definition
+g++ -std=gnu++20 -I"/usr/include/R/" -DNDEBUG  -I'/home/gleison/R/x86_64-pc-linux-gnu-library/4.6/Rcpp/include' -I'/home/gleison/R/x86_64-pc-linux-gnu-library/4.6/RcppArmadillo/include' -I/usr/local/include   -fopenmp -DARMA_DONT_PRINT_ERRORS -DARMA_NO_DEBUG -DARMA_USE_BLAS -DARMA_DONT_USE_OPENMP -DARMA_WARN_LEVEL=1 -fpic  -march=x86-64-v3 -mtune=haswell -O3 -pipe -fno-plt -fexceptions         -Wp,-D_FORTIFY_SOURCE=3 -Wformat -Werror=format-security         -fstack-clash-protection -fcf-protection -mpclmul -Wp,-D_GLIBCXX_ASSERTIONS -g1 -ffile-prefix-map=/startdir/src=/usr/src/debug/r -flto=auto -ffat-lto-objects   -c objective.cpp -o objective.o
+g++ -std=gnu++20 -shared -L/usr/lib64/R/lib -Wl,-O1 -Wl,--sort-common -Wl,--as-needed -Wl,-z,relro -Wl,-z,now -Wl,-z,pack-relative-relocs -flto=auto -o mixsqp.so RcppExports.o misc.o mixem.o mixsqp.o objective.o -fopenmp -llapack -lblas -lgfortran -lm -lquadmath -L/usr/lib64/R/lib -lR
+make[1]: Leaving directory '/tmp/RtmpEK7ggu/R.INSTALL30b47a3be0bcd9/mixsqp/src'
+installing to /home/gleison/R/x86_64-pc-linux-gnu-library/4.6/00LOCK-mixsqp/00new/mixsqp/libs
+** R
+** data
+*** moving datasets to lazyload DB
+** inst
+** byte-compile and prepare package for lazy loading
+** help
+*** installing help indices
+** building package indices
+** installing vignettes
+** testing if installed package can be loaded from temporary location
+** checking absolute paths in shared objects and dynamic libraries
+** testing if installed package can be loaded from final location
+** testing if installed package keeps a record of temporary installation path
+* DONE (mixsqp)
+begin installing package ‘ashr’
+* installing *source* package ‘ashr’ ...
+** this is package ‘ashr’ version ‘2.2-63’
+** package ‘ashr’ successfully unpacked and MD5 sums checked
+** using staged installation
+** libs
+using C++ compiler: ‘g++ (GCC) 16.1.1 20260430’
+make[1]: Entering directory '/tmp/Rtmp20XVqJ/R.INSTALL30be32133e58a7/ashr/src'
+g++ -std=gnu++20 -I"/usr/include/R/" -DNDEBUG  -I'/home/gleison/R/x86_64-pc-linux-gnu-library/4.6/Rcpp/include' -I/usr/local/include    -fpic  -march=x86-64-v3 -mtune=haswell -O3 -pipe -fno-plt -fexceptions         -Wp,-D_FORTIFY_SOURCE=3 -Wformat -Werror=format-security         -fstack-clash-protection -fcf-protection -mpclmul -Wp,-D_GLIBCXX_ASSERTIONS -g1 -ffile-prefix-map=/startdir/src=/usr/src/debug/r -flto=auto -ffat-lto-objects   -c MixSquarem.cpp -o MixSquarem.o
+g++ -std=gnu++20 -I"/usr/include/R/" -DNDEBUG  -I'/home/gleison/R/x86_64-pc-linux-gnu-library/4.6/Rcpp/include' -I/usr/local/include    -fpic  -march=x86-64-v3 -mtune=haswell -O3 -pipe -fno-plt -fexceptions         -Wp,-D_FORTIFY_SOURCE=3 -Wformat -Werror=format-security         -fstack-clash-protection -fcf-protection -mpclmul -Wp,-D_GLIBCXX_ASSERTIONS -g1 -ffile-prefix-map=/startdir/src=/usr/src/debug/r -flto=auto -ffat-lto-objects   -c RcppExports.cpp -o RcppExports.o
+g++ -std=gnu++20 -shared -L/usr/lib64/R/lib -Wl,-O1 -Wl,--sort-common -Wl,--as-needed -Wl,-z,relro -Wl,-z,now -Wl,-z,pack-relative-relocs -flto=auto -o ashr.so MixSquarem.o RcppExports.o -L/usr/lib64/R/lib -lR
+make[1]: Leaving directory '/tmp/Rtmp20XVqJ/R.INSTALL30be32133e58a7/ashr/src'
+installing to /home/gleison/R/x86_64-pc-linux-gnu-library/4.6/00LOCK-ashr/00new/ashr/libs
+** R
+** inst
+** byte-compile and prepare package for lazy loading
+** help
+*** installing help indices
+** building package indices
+** installing vignettes
+** testing if installed package can be loaded from temporary location
+** checking absolute paths in shared objects and dynamic libraries
+** testing if installed package can be loaded from final location
+** testing if installed package keeps a record of temporary installation path
+* DONE (ashr)
+
+The downloaded source packages are in
+	‘/tmp/RtmpRz76Bb/downloaded_packages’
+ashr ok: TRUE 

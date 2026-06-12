@@ -81,17 +81,7 @@ A **VST** (variance-stabilizing transformation) homogeniza as distribuições en
 
 ![PCA sobre a matriz VST, Case (vermelho) vs Control (azul).](slides_figs/fig03.png){.r-stretch}
 
-# Passo 2 — Reprodução dos Resultados Originais
-
-## Diferenciais celulares — Tabela 1 {.smaller}
-
-Tipos celulares do sangue **não diferem** entre Ex+ e Ex- (todos **p > 0,05**) → os sinais de expressão **não** vêm de mudança na proporção celular.
-
-![Diferenciais hematológicos: Case (Ex+) vs Control (Ex-).](slides_figs/fig04.png){.r-stretch}
-
 ## Expressão diferencial — Volcano plots {.smaller}
-
-**Ex+ vs Ex- = apenas 4 DEGs** (sinal de exacerbação ausente no sangue) · **V+ vs V- = 594 DEGs** (resposta antiviral robusta). Cor = direção; tonalidade = tamanho do efeito.
 
 ![Volcanos lado a lado (Visit 1a, sangue). O sangue carrega a assinatura *viral*, não a de *exacerbação*.](slides_figs/fig05.png){.r-stretch}
 
@@ -99,20 +89,19 @@ Tipos celulares do sangue **não diferem** entre Ex+ e Ex- (todos **p > 0,05**) 
 Reproduz a ausência de sinal de exacerbação nos módulos de sangue (Altman et al.) e a resposta de interferon tipo I.
 :::
 
-# Passo 3 — Resultados
-## Enriquecimento — ORA (GO BP) {.smaller}
+## Enriquecimento — ORA por direção {.smaller}
 
 ::: {.callout-warning title="Escolha do contraste"}
-Sinal de exacerbação ~nulo → ORA/GSEA/PPI ancorados no contraste **V+ vs V-** (sinal forte).
+Sinal de exacerbação ~nulo → ORA/GSEA/PPI ancorados no contraste **V+ vs V-** (sinal forte). 291 DEGs: **232 up · 59 down**.
 :::
 
-Vias dominadas por **resposta a vírus**, **processo viral** e **resposta a interferon tipo I**.
+![ORA (GO BP) sobre os DEGs virais, separados por direção (`enrichGO`).](slides_figs/fig_ora_updown.png){.r-stretch}
 
-![ORA: GO Biological Process sobre os DEGs virais (`enrichGO`).](slides_figs/fig06.png){.r-stretch}
+## Enriquecimento — GSEA: ativado vs suprimido {.smaller}
 
-## Enriquecimento — GSEA (GO BP) {.smaller}
+Lista ranqueada pela estatística de **Wald**; o sinal do **NES** separa as direções. **1526 vias ativadas · 85 suprimidas**.
 
-![GSEA: bubble plot por NES, colorido por p.adjust e dimensionado por tamanho do conjunto.](slides_figs/fig07.png){.r-stretch}
+![GSEA (GO BP) facetado por sinal do NES: ativado vs suprimido.](slides_figs/fig_gsea_updown.png){.r-stretch}
 
 ## Rede PPI (STRING + easylayout) {.smaller}
 
