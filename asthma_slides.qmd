@@ -111,7 +111,7 @@ Interações STRING (**score ≥ 700**) entre os DEGs virais. Nós coloridos por
 
 ## WGCNA — correlação módulo-fenótipo {.smaller}
 
-Módulos de co-expressão (top 3000 genes variáveis) correlacionados com traits. **Módulos respondem ao status viral**, não à exacerbação.
+Módulos de co-expressão (top 3000 genes variáveis) correlacionados com traits.
 
 ![Heatmap WGCNA: correlação eigengene × fenótipo (Visit 1a).](slides_figs/fig09.png){.r-stretch}
 
